@@ -1,0 +1,29 @@
+name: tunnel-test
+on:
+  workflow_dispatch:
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps and GOST
+        run: |
+          pip install websockets
+          curl -sSL https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_linux_amd64.tar.gz | tar xz
+      - name: Start GOST server + relay shim (device role)
+        env:
+          SUPABASE_REF: ${{ secrets.SUPABASE_REF }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ROOM_SECRET: ${{ secrets.ROOM_SECRET }}
+          GOST_PASS: ${{ secrets.GOST_PASS }}
+        run: |
+          ./gost -L "ws://daytona:${GOST_PASS}@:8080" > gost.log 2>&1 &
+          python3 shim3.py --role device --ref "$SUPABASE_REF" \
+            --apikey "$SUPABASE_ANON_KEY" --room "$ROOM_SECRET" \
+            --gost-url ws://127.0.0.1:8080/ws > shim.log 2>&1 &
+          sleep 8
+          echo "--- gost.log ---"; cat gost.log
+          echo "--- shim.log ---"; cat shim.log
+          echo "device up, holding job open for tunnel test..."
+          sleep 600
